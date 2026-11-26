@@ -52,11 +52,11 @@ Không. Từ `concurrency=1` (4.22 req/s) → `10` (41.73 req/s) → `50` (107.3
 
 | Chỉ số | Agent v1 | Agent v2 | Agent v2 (sau khi sửa KB) |
 |---|---|---|---|
-| Accuracy | 4.3% (1/23) | 91.3% (21/23) | |
-| Avg tokens / câu | 56.9 | 109.3 | |
-| Tổng cost (USD) | $0.000401 | $0.000764 | |
-| Cost / câu đúng (USD) | $0.00040095 | $0.00003639 | |
-| Quality gate | FAIL | PASS | PASS / FAIL |
+| Accuracy | 4.3% (1/23) | 91.3% (21/23) | 100.0% (23/23) |
+| Avg tokens / câu | 56.9 | 109.3 | 113.7 |
+| Tổng cost (USD) | $0.000401 | $0.000764 | $0.000790 |
+| Cost / câu đúng (USD) | $0.00040095 | $0.00003639 | $0.00003436 |
+| Quality gate | FAIL | PASS | PASS |
 
 **Những câu v2 trả lời sai ban đầu và cách bạn sửa:**
 
