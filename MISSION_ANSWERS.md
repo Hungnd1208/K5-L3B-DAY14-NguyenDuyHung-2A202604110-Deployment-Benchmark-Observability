@@ -90,16 +90,38 @@ $ curl -s -X POST http://localhost/ask -H "Content-Type: application/json" -d '{
 ## Part 3: Cloud Deployment
 
 ### Deployment agent Part 6 (Exercise 3.1 hoặc 3.2)
-- Nền tảng: Railway / Render
-- Public URL: `https://...`
-- Chi tiết lệnh test & biến môi trường: xem `DEPLOYMENT.md`
-- Screenshots: `screenshots/dashboard.png`, `screenshots/running.png`, `screenshots/test.png`
+- **Nền tảng chính:** Render (Web Service Docker + Redis / Key Value)
+- **Public URL:** `https://k5-l3b-day14-nguyenduyhung-2a202604110.onrender.com`
+- **Chi tiết lệnh test & biến môi trường:** xem [DEPLOYMENT.md](DEPLOYMENT.md)
+- **Kết quả 4 lệnh tự kiểm CP6:**
+```text
+$ curl -sS -o /dev/null -w '%{http_code}\n' "$BASE/health"
+200
+$ curl -sS -o /dev/null -w '%{http_code}\n' "$BASE/ready"
+200
+$ curl -sS -o /dev/null -w '%{http_code}\n' -X POST "$BASE/ask" -H 'Content-Type: application/json' -d '{"question":"Hello"}'
+401
+$ curl -sS -o /dev/null -w '%{http_code}\n' -X POST "$BASE/ask" -H 'Content-Type: application/json' -H "X-API-Key: $AGENT_API_KEY" -d '{"question":"Hello"}'
+200
+```
+- **Screenshots:** `screenshots/dashboard.png`, `screenshots/running.png`, `screenshots/test.png`
 
 ### So sánh `railway.toml` và `render.yaml`
-- ...
+| Tiêu chí | `railway.toml` | `render.yaml` |
+|---|---|---|
+| Định dạng & phạm vi | TOML — cấu hình **1 service** (build & deploy cho thư mục chứa file) | YAML (Blueprint / IaC) — khai báo **cả stack nhiều service** (`web`, `redis`, `envVars`...) trong một file |
+| Cách chọn runtime/build | `[build] builder = "DOCKERFILE"`, `dockerfilePath = "Dockerfile"` | `runtime: docker`, `dockerfilePath: ./Dockerfile` (hoặc `runtime: python` + `buildCommand`/`startCommand`) |
+| Health check & restart | `healthcheckPath = "/health"`, `healthcheckTimeout`, `restartPolicyType = "ON_FAILURE"` dưới `[deploy]` | `healthCheckPath: /health` đặt trực tiếp trong từng item của `services:` |
+| Biến môi trường & secrets | Không bắt buộc khai báo trong `railway.toml`; thường set qua Dashboard hoặc `railway variables set` và tham chiếu `${{Redis.REDIS_URL}}` | Khai báo rõ trong `envVars:`; hỗ trợ `fromService` (nối tự động `REDIS_URL`), `generateValue: true` (tự sinh secret) hoặc `sync: false` (nhập tay trên dashboard, không lộ vào Git) |
+
+- **Vì sao khác nhau:** Railway thiết kế theo hướng tối giản từng service độc lập (dùng CLI/Dashboard quản lý biến và addon), còn Render Blueprint dùng `render.yaml` như file Infrastructure-as-Code mô tả toàn bộ kiến trúc liên kết giữa Web Service, Redis và env vars để tái tạo cả hệ thống từ Git.
 
 ### Exercise 3.3: Mô tả pipeline CI/CD Cloud Run (`cloudbuild.yaml` & `service.yaml`)
-- ...
+- Pipeline trong `03-cloud-deployment/production-cloud-run/cloudbuild.yaml` chạy tự động qua 4 bước tuần tự (`waitFor`):
+  1. **Test (`python:3.11-slim`):** cài `requirements.txt` + `pytest` và chạy toàn bộ `pytest tests/` trước khi build.
+  2. **Build (`gcr.io/cloud-builders/docker`):** build Docker image gắn 2 tag (`:$COMMIT_SHA` và `:latest`), tận dụng `--cache-from` để dùng lại layer cache.
+  3. **Push:** đẩy cả hai tag lên Container Registry (`gcr.io/$PROJECT_ID/ai-agent`).
+  4. **Deploy (`gcloud run deploy`):** triển khai revision mới lên Cloud Run (`asia-southeast1`), giới hạn tài nguyên (`512Mi`, `1 CPU`), cấu hình `min-instances=1` (giảm cold start) đến `max-instances=10`, và lấy secret an toàn từ **Secret Manager** (`--set-secrets`) thay vì ghi trong code (tương ứng cấu hình declarative trong `service.yaml` kèm `livenessProbe` `/health` và `startupProbe` `/ready`).
 
 ---
 
@@ -272,3 +294,5 @@ Total messages: 10
 | Part 4 (Exercise 4.1–4.4) | Hỗ trợ tổng hợp cơ chế Sliding Window, Redis Cost Guard và phân biệt vai trò Rate Limit vs Cost Guard | Giải thích thuật toán và kiến trúc bảo vệ API | Đã tự chạy test `401`, `200`, `429` trên `04-api-gateway/develop` và `production` trong WSL2 bằng `curl -i` |
 | Part 5 (Exercise 5.1–5.5) | Hỗ trợ đối chiếu liveness vs readiness và giải thích cơ chế stateless với Redis | Tóm tắt phân biệt probe và lý do stateless | Đã tự chạy test `SIGTERM` trên `05-scaling-reliability/develop` và `test_stateless.py` với `--scale agent=3` trong WSL2 |
 | Part 6 (`06-lab-complete/`) | Hỗ trợ thiết kế & hoàn thiện các module `config.py`, `redis_client.py`, `auth.py`, `rate_limiter.py`, `cost_guard.py`, `main.py`, `Dockerfile`, `docker-compose.yml`, `railway.toml`, `render.yaml` | Mã nguồn theo chuẩn hợp đồng 12 tiêu chí (Redis sliding window, JSON log, non-root multi-stage Docker, SIGTERM chaining) | Đã chạy đầy đủ `python check_production_ready.py` trong WSL2 với Docker thật, đạt `PASS 12/12` (`43/43 checks passed`, image `238 MB`, `docker stop` `1.2s`) |
+| Part 3 (CP6 & Exercise 3.3) | Hỗ trợ so sánh `railway.toml` vs `render.yaml`, tóm tắt pipeline `cloudbuild.yaml`/`service.yaml` và viết `DEPLOYMENT.md` | Bảng đối chiếu 2 nền tảng và tóm tắt 4 bước CI/CD Cloud Run | Đã deploy agent Part 6 + Redis lên Render, xác minh trực tiếp 4 lệnh `curl` (`200`, `200`, `401`, `200`) với URL public thật |
+| Part 7 (CP7 & CP8) | Hỗ trợ bổ sung 2 entry `KNOWLEDGE_BASE` (`jwt`, `hpa`) trong `mock_llm.py`, sửa thiếu `PYTHONUSERBASE` trong `production/Dockerfile` và tổng hợp phân tích cho `BENCHMARK_REPORT.md` | 2 entry KB mới, fix Dockerfile non-root và khung phân tích SLO/tail latency/tracing | Đã tự chạy toàn bộ `load_test.py`, `run_eval.py` (`eval_v2_fixed.json` đạt `23/23`), Locust (`scale_1`/`scale_3`), đối chiếu ảnh Grafana/Jaeger/Prometheus và grep `trace_id` log JSON thật |
